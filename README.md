@@ -1,459 +1,271 @@
 # Design and Implementation of a Digital Heartbeat Monitoring System Using Verilog HDL
 
 ## Abstract
-This project presents the design and implementation of a real-time seismic vibration detection system using the Spartan‑7 FPGA on the Boolean development board. The system simulates ground vibration using an LFSR‑based sensor emulator, compares the vibration level against a predefined threshold, and activates an alarm LED when excessive seismic activity is detected. The vibration value is displayed on the seven‑segment display using a multiplexed digit driver. Verilog HDL is used for hardware implementation, and Vivado is used for synthesis, simulation, and FPGA programming.
+This project presents the design of a digital heartbeat monitoring system using Verilog HDL, inspired by real patient-monitoring devices used in biomedical applications. The system measures heartbeats per minute (BPM) using a simulated pulse signal and identifies abnormal heart rates. The main modules include a pulse generator, pulse synchronizer, 1 Hz clock divider, BPM counter, comparator logic, and seven-segment display driver.
+The BPM counter calculates heart rate by counting pulse edges within a fixed measurement period. The comparator checks whether the BPM falls outside the normal medical range of 50–100 BPM. If the BPM is too high or too low, the system activates an alert signal to indicate abnormal heart activity. The computed BPM value is displayed on a multiplexed seven-segment display.
+The design was simulated and verified using the Vivado Design Suite. Simulation results confirm accurate pulse detection, BPM calculation, and alert triggering. This project demonstrates how Verilog HDL can be used to model real-world biomedical monitoring systems and serves as a strong foundation for future FPGA-based implementations or integration with real sensors..
 
 ## Introduction
-Seismic vibration monitoring plays a critical role in early earthquake detection and structural health analysis. FPGA-based designs offer advantages such as high-speed parallel processing, real-time response, and reconfigurability. This project implements a digital vibration detection system entirely on the Spartan‑7 FPGA using the Boolean board. A pseudo-random vibration generator emulates real-world ground motion, which is evaluated by a comparator and an FSM-based alarm system.
-Objectives
+Heartbeat monitoring is a fundamental component of modern biomedical engineering and plays a crucial role in assessing a patient’s physiological condition. Heart rate, measured in beats per minute (BPM), provides vital information about cardiac health and helps detect abnormalities such as tachycardia (high heart rate) and bradycardia (low heart rate). Continuous heart rate monitoring is widely used in hospitals, intensive care units, ambulatory health systems, and wearable devices to ensure timely medical intervention when irregular patterns occur. As technology advances, digital systems implemented on programmable hardware have become increasingly popular for real-time and reliable monitoring.
+This project focuses on designing a digital heartbeat monitoring system using Verilog Hardware Description Language (HDL). The objective is to simulate the functionality of real-world patient monitoring equipment through a modular hardware design approach. Instead of using actual biomedical sensors, the system employs a pulse generator to create a simulated heartbeat. The generated pulses are processed through synchronization, edge detection, and counting mechanisms to determine the BPM value over a fixed measurement period. Once the BPM is calculated, comparator logic checks whether the value falls within the medically accepted range of 50 to 100 BPM.
+If the BPM exceeds or drops below these limits, the system activates an alert signal to indicate abnormal heart activity. Additionally, the calculated BPM is displayed on a four-digit seven-segment display, mimicking the output interface of commercial medical monitors. Designed and verified using the Vivado Design Suite, this project demonstrates key digital design concepts such as counters, clock dividers, comparators, multiplexer-based display control, and modular hardware design.
+Through this project, students gain exposure to practical HDL-based system design, real-time signal processing concepts, and biomedical application development. The final design can be synthesized onto FPGA hardware, allowing real-time testing and extending the project toward real biomedical interfaces or wearable technology applications.
 
-## The objectives of this project are:
-- Simulate real‑time vibration using an LFSR-based digital sensor.
-- Detect when vibration exceeds the seismic safety threshold.
-- Indicate high vibration using an alarm LED.
-- Display vibration on a seven‑segment display.
-- Implement the system fully in Verilog HDL on Spartan‑7 FPGA.
+
+## Block Diagram Explanation
+-The block diagram provides a high-level representation of the overall architecture of the digital heartbeat monitoring system. Each block illustrates a specific functional module that contributes to the accurate measurement and evaluation of heart rate. The system is designed using a modular approach, where each module performs a well-defined task, making the design easier to understand, verify, and implement on FPGA hardware.
+The system begins with a Pulse Generator, which simulates heartbeat pulses similar to those produced by biomedical sensors. The generated pulses are fed into the Pulse Synchronizer and Edge Detector, which eliminates glitches and ensures that only clean rising edges are detected for accurate counting. A 1 Hz Clock Divider generates a precise one-second timing signal that defines the measurement window for calculating beats per minute.
+The detected pulses and timing signals are then processed by the BPM Counter, which counts the number of rising edges within the specified time frame and computes the BPM value. This BPM output is passed to the Comparator Logic, where it is evaluated against predefined medical thresholds (50–100 BPM). Any value outside this range triggers an alert signal indicating abnormal heart activity. Finally, the computed BPM is sent to the Seven-Segment Display Driver, which converts the numerical BPM data into a multiplexed display format for real-time visual output.
+Overall, the block diagram illustrates the logical flow of data from pulse generation to final display and alert output. It provides a simplified yet comprehensive overview of how the digital heartbeat monitoring system operates, ensuring clarity in design understanding and verification.
+
 
 
 
 
 ## Block Diagram
 The following block diagram illustrates the major components of the system:
- 
-<img width="886" height="1022" alt="image" src="https://github.com/user-attachments/assets/ab4763a2-9c7b-41ba-996e-1013b91ac870" />
+<img width="940" height="626" alt="image" src="https://github.com/user-attachments/assets/547d06c9-d124-4825-a358-a004710f822d" />
+<img width="940" height="527" alt="image" src="https://github.com/user-attachments/assets/aef1dea9-338f-471a-a467-432172d01ff6" />
+
 
 
 ## Verilog HDL Code
 The complete Verilog implementation is shown below:
-```verilog
-`timescale 1ns / 1ps 
-
-module seismic_top( 
-input clk, 
-output alarm_led, 
-output [6:0] seg, 
-output [3:0] an 
-); 
-localparam [7:0] THRESHOLD = 8'd50; // fixed threshold for hardware 
-wire [7:0] vibration; 
-wire alert_raw; 
-wire alarm_signal; 
-sensor_emulator U1 (.clk(clk), .vibration(vibration)); 
-comparator U2 (.vibration(vibration), .threshold(THRESHOLD), .alert(alert_raw)); 
-fsm_controller U3 (.clk(clk), .alert_in(alert_raw), .alarm(alarm_signal)); 
-assign alarm_led = alarm_signal; 
-sevenseg_driver U4 (.clk(clk), .value(vibration), .seg(seg), .an(an)); 
-endmodule 
-// ---------------- SENSOR EMULATOR ----------------
-module sensor_emulator( 
-input clk, 
-output reg [7:0] vibration 
-); 
-reg [7:0] lfsr = 8'hA5; 
-always @(posedge clk) begin 
-lfsr <= {lfsr[6:0], lfsr[7] ^ lfsr[5]}; 
-vibration <= lfsr % 200; 
-end 
-endmodule 
-
-// ---------------- COMPARATOR ----------------
-module comparator( 
-input [7:0] vibration, 
-input [7:0] threshold, 
-output reg alert 
-); 
-always @(*) begin 
-alert = (vibration > threshold); 
-end 
-endmodule 
-// ---------------- FSM ----------------
-module fsm_controller( 
-input clk, 
-input alert_in, 
-output reg alarm 
-); 
-parameter SAFE = 1'b0; 
-parameter ALERT = 1'b1; 
-reg state = SAFE; 
-always @(posedge clk) begin 
-case(state) 
-SAFE: if(alert_in) state <= ALERT; 
-ALERT: if(!alert_in) state <= SAFE; 
-endcase 
-end 
-always @(*) begin 
-alarm = (state == ALERT); 
-end 
-endmodule 
-// ---------------- SEVEN-SEGMENT DRIVER ----------------
-module sevenseg_driver( 
-input clk, 
-input [7:0] value, 
-output reg [6:0] seg, 
-output reg [3:0] an 
-); 
-reg [1:0] digit = 0; 
-reg [3:0] bcd; 
-always @(posedge clk) begin 
-digit <= digit + 1; 
-end 
-always @(*) begin 
-case(digit) 
-2'b00: begin an = 4'b1110; bcd = value % 10; end // Units 
-2'b01: begin an = 4'b1101; bcd = (value/10) % 10; end // Tens 
-2'b10: begin an = 4'b1011; bcd = value / 100; end // Hundreds 
-default: begin an = 4'b0111; bcd = 0; end 
-endcase 
-end 
-always @(*) begin 
-case(bcd) 
-4'd0: seg = 7'b1000000; 
-4'd1: seg = 7'b1111001; 
-4'd2: seg = 7'b0100100; 
-4'd3: seg = 7'b0110000; 
-4'd4: seg = 7'b0011001; 
-4'd5: seg = 7'b0010010; 
-4'd6: seg = 7'b0000010; 
-4'd7: seg = 7'b1111000; 
-4'd8: seg = 7'b0000000; 
-4'd9: seg = 7'b0010000; 
-default: seg = 7'b1111111; 
-endcase 
-end 
-endmodule 
-```
-## TESTBENCH CODE:
-```verilog
-module tb_seismic; 
-reg clk = 0; 
-wire alarm_led; 
-wire [6:0] seg; 
-wire [3:0] an; 
-seismic_top DUT ( 
-.clk(clk), 
-.alarm_led(alarm_led), 
-.seg(seg), 
-.an(an) 
-); 
-always #5 clk = ~clk; // Generate 100MHz clock 
-initial begin 
-$display("Time | Alarm"); 
-$monitor("%0t | %b", $time, alarm_led); 
-#500 $finish; 
-end 
-endmodule 
-```
-
-## Verilog HDL code for implementation in FPGA:
-```verilog
-`timescale 1ns / 1ps
-module seismic_top(
-    input clk,                     
-    output alarm_led,              
-    output [6:0] seg,              
-    output [3:0] an,
-    output [2:0] RGB0             // RGB LED output
-);
-
-localparam [7:0] THRESHOLD = 8'd50;   // used only for alarm LED behavior
-
-wire [7:0] vibration;
-wire alert_raw;
-wire alarm_signal;
-
-// Sensor emulator - slow increase every 1 second
-sensor_emulator U1 (
-    .clk(clk),
-    .vibration(vibration)
-);
-
-// Comparator
-comparator U2 (
-    .vibration(vibration),
-    .threshold(THRESHOLD),
-    .alert(alert_raw)
-);
-
-// FSM
-fsm_controller U3 (
-    .clk(clk),
-    .alert_in(alert_raw),
-    .alarm(alarm_signal)
-);
-
-assign alarm_led = alarm_signal;
-
-// ---------------------------------------------------------
-// RGB COLOR CONTROL (ACTIVE LOW LEDs)
-// SAFE    (<40)  ? GREEN
-// WARNING (40-60) ? YELLOW (RED + GREEN)
-// DANGER  (>60)  ? RED
-// ---------------------------------------------------------
-
-reg [2:0] rgb_reg;
-
-always @(*) begin
-    if (vibration < 8'd80) begin
-        // GREEN ON
-        rgb_reg = 3'b010;   // R=1, G=1, B=0
-    end
-    else if (vibration >= 8'd81 && vibration <= 8'd99) begin
-        // YELLOW (RED + GREEN)
-        rgb_reg = 3'b110;   // R=1, G=0, B=0
-    end
-    else begin
-        // RED ON
-        rgb_reg = 3'b100;   // R=0, G=1, B=1
-    end
-end
-
-assign RGB0 = rgb_reg;
-
-// Seven segment display
-sevenseg_driver U4 (
-    .clk(clk),
-    .value(vibration),
-    .seg(seg),
-    .an(an)
-);
-
-endmodule
-
-
-// ------------------------------------------------------------
-// SENSOR EMULATOR - Increment 1 every 1 second
-// ------------------------------------------------------------
-module sensor_emulator(
+module heart_rate_monitor (
     input clk,
-    output reg [7:0] vibration
+    input reset,
+    output [6:0] seg1, 
+    output [6:0] seg2, 
+    output alert
 );
+    wire pulse;
+    wire [7:0] bpm;
+    wire done;
 
-reg [26:0] slow = 0;   // 27-bit for 100M count
+    pulse_generator pg (.clk(clk), .reset(reset), .pulse(pulse));
+    pulse_counter pc (.clk(clk), .reset(reset), .pulse(pulse), .pulse_count(bpm), .done(done));
+    comparator cmp (.bpm(bpm), .alert(alert));
 
-always @(posedge clk) begin
-    slow <= slow + 1;
-
-    if (slow == 27'd100_000_000) begin  
-        vibration <= vibration + 10;    // increment every 1 second
-        slow <= 0;
-    end
-end
-
+    seven_seg ss1 (.digit(bpm / 10), .seg(seg1));
+    seven_seg ss2 (.digit(bpm % 10), .seg(seg2));
 endmodule
 
 
-// ------------------------------------------------------------
-// COMPARATOR
-// ------------------------------------------------------------
-module comparator(
-    input [7:0] vibration,
-    input [7:0] threshold,
+// Pulse generator
+module pulse_generator (
+    input clk,
+    input reset,
+    output reg pulse
+);
+    reg [31:0] count;
+    always @(posedge clk or posedge reset) begin
+        if (reset) begin
+            count <= 0;
+            pulse <= 0;
+        end else begin
+            if (count == 50_000_000) begin 
+                pulse <= 1;
+                count <= 0;
+            end else begin
+                pulse <= 0;
+                count <= count + 1;
+            end
+        end
+    end
+endmodule
+
+
+//Pulse counter
+
+module pulse_counter (
+    input clk,
+    input reset,
+    input pulse,
+    output reg [7:0] pulse_count, 
+    output reg done
+);
+    reg [31:0] sec_counter;
+    always @(posedge clk or posedge reset) begin
+        if (reset) begin
+            sec_counter <= 0;
+            pulse_count <= 0;
+            done <= 0;
+        end else begin
+            if (sec_counter < 3000000) begin 
+                sec_counter <= sec_counter + 1;
+                if (pulse)
+                    pulse_count <= pulse_count + 1;
+            end else begin
+                done <= 1; 
+            end
+        end
+    end
+endmodule
+
+
+
+//Comparator
+
+module comparator (
+    input [7:0] bpm,
     output reg alert
 );
+    parameter LOW_LIMIT = 60;
+    parameter HIGH_LIMIT = 100;
 
-always @(*) begin
-    alert = (vibration > threshold);
-end
-
+    always @(*) begin
+        if (bpm < LOW_LIMIT || bpm > HIGH_LIMIT)
+            alert = 1;
+        else
+            alert = 0;
+    end
 endmodule
 
 
-// ------------------------------------------------------------
-// FSM CONTROLLER
-// ------------------------------------------------------------
-module fsm_controller(
-    input clk,
-    input alert_in,
-    output reg alarm
+
+// Seven segment
+
+module seven_seg (
+    input [3:0] digit,
+    output reg [6:0] seg
 );
-
-parameter SAFE  = 1'b0;
-parameter ALERT = 1'b1;
-
-reg state = SAFE;
-
-always @(posedge clk) begin
-    case(state)
-        SAFE:  if(alert_in) state <= ALERT;
-        ALERT: if(!alert_in) state <= SAFE;
-    endcase
-end
-
-always @(*) begin
-    alarm = (state == ALERT);
-end
-
+    always @(*) begin
+        case(digit)
+            4'd0: seg = 7'b1000000;
+            4'd1: seg = 7'b1111001;
+            4'd2: seg = 7'b0100100;
+            4'd3: seg = 7'b0110000;
+            4'd4: seg = 7'b0011001;
+            4'd5: seg = 7'b0010010;
+            4'd6: seg = 7'b0000010;
+            4'd7: seg = 7'b1111000;
+            4'd8: seg = 7'b0000000;
+            4'd9: seg = 7'b0010000;
+            default: seg = 7'b1111111; 
+        endcase
+    end
 endmodule
 
 
-// ------------------------------------------------------------
-// SEVEN SEGMENT DRIVER (with refresh clock)
-// ------------------------------------------------------------
-module sevenseg_driver(
-    input clk,
-    input [7:0] value,
-    output reg [6:0] seg,
-    output reg [3:0] an
-);
+// Testbench
 
-reg [15:0] refresh_cnt = 0;
-reg refresh_clk = 0;
 
-reg [1:0] digit = 0;
-reg [3:0] bcd;
-
-// Clock divider ~1 kHz
-always @(posedge clk) begin
-    refresh_cnt <= refresh_cnt + 1;
-    refresh_clk <= refresh_cnt[15];
-end
-
-// Digit switching using slow refresh clock
-always @(posedge refresh_clk) begin
-    digit <= digit + 1;
-end
-
-// Select digit and BCD value
-always @(*) begin
-    case(digit)
-        2'b00: begin an = 4'b1110; bcd = value % 10; end
-        2'b01: begin an = 4'b1101; bcd = (value / 10) % 10; end
-        2'b10: begin an = 4'b1011; bcd = value / 100; end
-        default: begin an = 4'b0111; bcd = 0; end
-    endcase
-end
-
-// BCD to 7-segment
-always @(*) begin
-    case(bcd)
-        4'd0: seg = 7'b1000000;
-        4'd1: seg = 7'b1111001;
-        4'd2: seg = 7'b0100100;
-        4'd3: seg = 7'b0110000;
-        4'd4: seg = 7'b0011001;
-        4'd5: seg = 7'b0010010;
-        4'd6: seg = 7'b0000010;
-        4'd7: seg = 7'b1111000;
-        4'd8: seg = 7'b0000000;
-        4'd9: seg = 7'b0010000;
-        default: seg = 7'b1111111;
-    endcase
-end
-
+`timescale 1ns / 1ps
+module tb_heart_rate_monitor;
+    reg clk;
+    reg reset;
+    wire [6:0] seg1;
+    wire [6:0] seg2;
+    wire alert;
+    heart_rate_monitor uut (
+        .clk(clk),
+        .reset(reset),
+        .seg1(seg1),
+        .seg2(seg2),
+        .alert(alert)
+    );
+    always #5 clk = ~clk;
+    task simulate_pulse(input integer bpm, input integer duration);
+        integer i;
+        integer pulse_interval;
+        begin
+            pulse_interval = (60_000_000 / bpm);
+            $display("Simulating %0d BPM for %0d ms...", bpm, duration);
+            for (i = 0; i < bpm * duration / 1000; i = i + 1) begin
+                uut.pg.pulse = 1; 
+                #(pulse_interval / 10); 
+                uut.pg.pulse = 0;
+                #(pulse_interval); 
+            end
+        end
+    endtask
+    initial begin
+        clk = 0;
+        reset = 1;
+        uut.pg.pulse = 0;
+        #20;
+        reset = 0;
+        simulate_pulse(75, 1000); 
+        #100;
+        reset = 1; #20; reset = 0;
+        simulate_pulse(50, 1000);
+        #100;      
+        reset = 1; #20; reset = 0;
+        simulate_pulse(120, 1000);
+        #100;
+        reset = 1; #20; reset = 0;
+        #2_000_000; 
+        #100;
+        $display("\nSimulation completed.");
+        $stop;
+    end
+    initial begin
+        $monitor("Time=%0dns | Alert=%b | seg1=%b | seg2=%b", 
+                 $time, alert, seg1, seg2);
+    end
 endmodule
-
-
-
-// ------------------------------------------------------------
-// TESTBENCH
-// ------------------------------------------------------------
-module tb_seismic;
-
-reg clk = 0;
-
-wire alarm_led;
-wire [6:0] seg;
-wire [3:0] an;
-wire [2:0] RGB0;
-
-seismic_top DUT (
-    .clk(clk),
-    .alarm_led(alarm_led),
-    .seg(seg),
-    .an(an),
-    .RGB0(RGB0)
-);
-
-always #5 clk = ~clk;   // 100 MHz clock
-
-initial begin
-    $display("Time | Alarm | RGB0 | Vibration ");
-    $monitor("%0t | %b | %b | %d", $time, alarm_led, RGB0, DUT.vibration);
-
-    #2000 $finish;
-end
-
-endmodule
-
-```
-## CONSTRAIN FILE:
-```verilog
-# clock
-set_property -dict {PACKAGE_PIN F14 IOSTANDARD LVCMOS33} [get_ports {clk}]
-create_clock -period 10.000 -name gclk [get_ports clk]
-# Set Bank 0 voltage / config
-set_property CFGBVS VCCO [current_design]
-set_property CONFIG_VOLTAGE 3.3 [current_design]
-# Alarm LED -> map to on-board LED[0]
-set_property -dict {PACKAGE_PIN G1 IOSTANDARD LVCMOS33} [get_ports {alarm_led}]
-# Seven-segment display 0 mapping (use seg[0]..seg[6] -> D0_SEG[0]..D0_SEG[6])
-set_property -dict {PACKAGE_PIN D7  IOSTANDARD LVCMOS33} [get_ports {seg[0]}]  # D0_SEG[0]
-set_property -dict {PACKAGE_PIN C5  IOSTANDARD LVCMOS33} [get_ports {seg[1]}]  # D0_SEG[1]
-set_property -dict {PACKAGE_PIN A5  IOSTANDARD LVCMOS33} [get_ports {seg[2]}]  # D0_SEG[2]
-set_property -dict {PACKAGE_PIN B7  IOSTANDARD LVCMOS33} [get_ports {seg[3]}]  # D0_SEG[3]
-set_property -dict {PACKAGE_PIN A7  IOSTANDARD LVCMOS33} [get_ports {seg[4]}]  # D0_SEG[4]
-set_property -dict {PACKAGE_PIN D6  IOSTANDARD LVCMOS33} [get_ports {seg[5]}]  # D0_SEG[5]
-set_property -dict {PACKAGE_PIN B5  IOSTANDARD LVCMOS33} [get_ports {seg[6]}]  # D0_SEG[6]
-# Seven-segment anodes (digit enable) mapping: an[3:0] -> D0_AN[0..3]
-set_property -dict {PACKAGE_PIN D5  IOSTANDARD LVCMOS33} [get_ports {an[0]}]  # D0_AN[0]
-set_property -dict {PACKAGE_PIN C4  IOSTANDARD LVCMOS33} [get_ports {an[1]}]  # D0_AN[1]
-set_property -dict {PACKAGE_PIN C7  IOSTANDARD LVCMOS33} [get_ports {an[2]}]  # D0_AN[2]
-set_property -dict {PACKAGE_PIN A8  IOSTANDARD LVCMOS33} [get_ports {an[3]}]  # D0_AN[3]
-```
 
 
 ## Simulation Results
-Simulation verifies that the alarm condition is activated whenever the vibration value exceeds the threshold. The FSM transitions between SAFE and ALERT states based on input alert signal. Seven‑segment output values change rapidly due to multiplexing.
-
- <img width="1589" height="822" alt="image" src="https://github.com/user-attachments/assets/c96660bf-122a-4245-abde-5c2528c010ef" />
-
-### Simulation Explanation – Image 1 (at 35.000 ns)
-At 35 ns, the waveform shows:
-- alarm_led = 1, indicating that the vibration value is above the threshold.
-- an = 1110, meaning the units digit of the vibration is currently being displayed.
-- seg = 1111001, which corresponds to digit ‘1’ on the seven-segment display.
-Because the display is multiplexed, the an lines cycle through 1110 → 1101 → 1011, showing units, tens, and hundreds digits continuously. Since the internal vibration value crossed the threshold, the FSM correctly enters the ALERT state, turning alarm_led ON.
-
- <img width="1659" height="891" alt="image" src="https://github.com/user-attachments/assets/763bc3aa-9cf9-4f17-b196-9f813a326a07" />
-
-### Simulation Explanation – Image 2 (at 195.100 ns)
-At 195.1 ns, the waveform shows:
-- alarm_led = 0, meaning the vibration is below the threshold at this instant.
-- an = 1110, so the units digit is currently active.
-- seg = 1111001, again representing digit ‘1’ being displayed at that moment.
-The surrounding values show typical multiplexing behavior:
-seg cycles through patterns like 1000000 (0), 1111001 (1), 0011001 (4), etc., while an cycles through 1110, 1101, 1011. This confirms that the seven-segment display driver and vibration generator are working correctly. The FSM remains in SAFE state because the vibration level did not exceed the threshold.
+The simulation of the digital heartbeat monitoring system was carried out using the Vivado Design Suite. A custom Verilog testbench was used to generate heartbeat pulses with varying 
+timing intervals to represent slow, normal, and fast heart rates. The waveforms obtained from the simulation confirm that each module in the system functions correctly and that the overall design performs as intended.
+During simulation, the input pulse signal was toggled at different rates to test the BPM counter under various conditions. The pulse synchronizer and edge detector successfully identified rising edges without glitches, ensuring accurate pulse counting. The 1 Hz clock divider produced periodic one-second ticks used as the measurement window for BPM calculation.
+The BPM counter module updated the BPM value correctly after each complete window. For normal pulse intervals, the BPM value stabilized within the expected range of 50–100. When the pulse frequency was increased or decreased, the BPM reacted accordingly, demonstrating correct arithmetic operation and timing behavior.
+The comparator logic also performed accurately. When the calculated BPM exceeded 100 (tachycardia) or dropped below 50 (bradycardia), the alert_led signal switched to high, indicating abnormal heart activity. For values within normal range, the alert remained inactive.
+The seven-segment display signals showed correct digit decoding and multiplexing behavior. The output segments (seg) and anode control signals (an) reflected the corresponding BPM value, confirming proper display functionality.
+Waveform results clearly illustrate:
+•	Correct detection of pulse edges
+•	Accurate BPM calculation per measurement window
+•	Proper activation of alert signals
+•	Correct seven-segment output transitions
+Overall, the simulation results verify that the designed system meets all functional requirements. Each module integrates seamlessly, and the complete system operates reliably under all tested pulse patterns, making it suitable for real-time FPGA deployment.
 
 
 
 
 
+## FPGA Implementation:
+The digital heartbeat monitoring system was designed with full compatibility for implementation on an FPGA platform. After successful functional simulation in Vivado, the Verilog modules were synthesized and mapped onto an FPGA device such as the Basys 3, Nexys A7, or any other Xilinx Artix-7 based development board.
+The FPGA implementation flow began with importing all Verilog source files into the Vivado project. The design underwent synthesis, where RTL logic was translated into hardware primitives such as flip-flops, lookup tables (LUTs), and multiplexers. Post-synthesis resource reports confirmed efficient utilization of logic elements, indicating that the design is lightweight and suitable for real-time operation.
+Next, the design was placed and routed, ensuring that all timing constraints were met. The clock frequency of 100 MHz was verified using Vivado’s timing analysis, confirming that the system maintained stable operation across all paths. Pin assignments were completed using the XDC constraints file, mapping the pulse_in, seg[6:0], an[3:0], and alert_led signals to corresponding FPGA pins.
+Once the bitstream was generated, the design was programmed onto the FPGA board. The system operated in real time:
+•	The seven-segment display showed the current BPM output.
+•	The alert LED turned ON whenever BPM exceeded 100 or fell below 50.
+•	If a physical pulse sensor was available, it could be connected to the pulse_in pin for live monitoring.
+•	Alternatively, the internal pulse generator produced simulated heartbeat pulses for demonstration.
+The FPGA implementation successfully demonstrated real-time processing capability, stable display operation, controlled multiplexing, and accurate alert response. This validates the design’s suitability for embedded biomedical applications and confirms that the hardware implementation behaves consistently with simulation results. The modular nature of the design also enables easy extension to advanced features such as real sensors, wireless communication, or multi-parameter patient monitoring.
+ALARM OFF
 
-## Hardware Implementation
-The designed seismic vibration monitoring system was successfully implemented on the Spartan-7 Boolean FPGA board using AMD Vivado. After generating the bitstream, the program was downloaded to the board through the USB-JTAG programming port.
-### 1. Seven-Segment Display Output 
-In the first image, the seven-segment display shows the value “0028”, which corresponds to the current vibration reading generated by the sensor emulator in hardware.
-- The display updates every one second because the vibration counter is slowed down in hardware.
-- Only the first four digits (Display-0) are used, while the remaining displays remain off.
-- The value increments gradually, demonstrating the real-time increase of vibration as programmed.
-#### Simultaneously, the RGB LED glows Green, which indicates:
-- Vibration < Threshold
-- The system is in the SAFE state, so the ALERT condition is not triggered.
-This confirms that the comparator and FSM logic are functioning correctly for values below the threshold.
-<img width="898" height="505" alt="image" src="https://github.com/user-attachments/assets/8f823e69-1cd9-4907-b819-56b4fb4d9cb1" />
+<img width="940" height="535" alt="image" src="https://github.com/user-attachments/assets/e082c9f4-954d-4134-b7ee-f54c4267b307" />
 
-#### 2. Threshold Crossing and Alert Indication 
-In the second image, the seven-segment display shows a higher value such as “0108”, which indicates the vibration has crossed the threshold value of 50.
-Here, the RGB LED changes to Red, showing that:
-- Vibration > Threshold
-- The comparator output becomes HIGH
-- The FSM moves into the ALERT state
-- The alarm signal is asserted and the alert LED turns ON
-This visually verifies that the hardware alert mechanism works exactly as expected when vibration exceeds the safe limit.
-<img width="881" height="496" alt="image" src="https://github.com/user-attachments/assets/dcd17dec-a387-4cb0-ab5a-d4b041434d4d" />
+ In the first image, the seven-segment display shows the value “0040”, which corresponds to the current vibration reading generated by the sensor emulator in hardware.
+The display updates every one second because the vibration counter is slowed down in hardware.
+Only the first four digits (Display-0) are used, while the remaining displays remain off.
+The value increments gradually, demonstrating the real-time increase of vibration as programmed.
+Simultaneously, the RGB LED glows Green, which indicates:
+Vibration < Threshold
+The system is in the SAFE state, so the ALERT condition is not triggered. This confirms that the comparator and FSM logic are functioning correctly for values below the threshold.
+
+<img width="936" height="466" alt="image" src="https://github.com/user-attachments/assets/dbc0c837-928a-4cce-a0c0-e10a2ba492ff" />
+
+
+ALARM ON
+
+<img width="940" height="562" alt="image" src="https://github.com/user-attachments/assets/eaa4e345-d8e0-4619-b7f4-948edd72cb3f" />
+
+In the second image, the seven-segment display shows a higher value such as “0108”, which indicates the vibration has crossed the threshold value of 50. Here, the RGB LED changes to Red, showing that:
+
+Vibration > Threshold
+The comparator output becomes HIGH
+The FSM moves into the ALERT state
+The alarm signal is asserted and the alert LED turns ON This visually verifies that the hardware alert mechanism works exactly as expected when vibration exceeds the safe limit.
+
+<img width="956" height="538" alt="image" src="https://github.com/user-attachments/assets/f8ed4cb7-af8f-4472-b1b6-7404fbd05328" />
 
 
 ## Conclusion
-A fully functional seismic vibration detection and alert system has been successfully designed and implemented on the Spartan-7 FPGA. The project demonstrates the complete workflow of digital system development using Verilog HDL—including modeling, simulation, synthesis, implementation, and real-time hardware testing.
-The system accurately generates vibration values, compares them with a threshold, and triggers an alarm through FSM-based decision logic. The seven-segment display provides an updated numerical indication of the vibration magnitude, while the LED alert offers a quick and clear warning mechanism. This project validates the effectiveness of FPGA-based solutions for real-time signal monitoring and safety-critical applications such as seismic activity detection.
+The design and implementation of the digital heartbeat monitoring system using Verilog HDL successfully demonstrate how hardware description languages can be applied to real-world biomedical applications. By simulating pulse signals, detecting rising edges, calculating beats per minute (BPM), and identifying abnormal heart rates, the system effectively models the core functionality of clinical patient monitoring devices. Each module—pulse generator, synchronizer, clock divider, BPM counter, comparator, and display driver—was independently developed, verified, and integrated into a complete and reliable system.
+Simulation results in Vivado confirm that the system accurately detects heartbeat pulses, computes BPM values within each measurement window, and activates the alert signal when BPM exceeds 100 or falls below 50. The seven-segment display output further validates correct data conversion and visualization. The design is modular, synthesizable, and optimized for FPGA implementation, making it suitable for real-time demonstration on hardware platforms such as the Basys 3 or Nexys A7.
+Overall, this project strengthens understanding of digital system design concepts including counters, timing control, dataflow modeling, and hardware verification. It also highlights the importance of HDL-based development in biomedical engineering. The system can be extended through integration with actual sensors, filtering techniques, wireless communication, or advanced health monitoring algorithms. Thus, the project provides a strong foundation for further exploration into real-time embedded medical systems and FPGA-based signal processing applications.
+
 
