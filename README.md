@@ -1,5 +1,4 @@
-# Seismic Vibration Detection System Using Spartan‑7 FPGA
-
+# Design and Implementation of a Digital Heartbeat Monitoring System Using Verilog HDL
 
 ## Abstract
 This project presents the design and implementation of a real-time seismic vibration detection system using the Spartan‑7 FPGA on the Boolean development board. The system simulates ground vibration using an LFSR‑based sensor emulator, compares the vibration level against a predefined threshold, and activates an alarm LED when excessive seismic activity is detected. The vibration value is displayed on the seven‑segment display using a multiplexed digit driver. Verilog HDL is used for hardware implementation, and Vivado is used for synthesis, simulation, and FPGA programming.
